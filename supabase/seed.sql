@@ -40,23 +40,3 @@ VALUES
     TRUE
   )
 ON CONFLICT (user_id) DO NOTHING;
-
--- Optional sample ledger rows (delete or skip if uploading real Excel sheet right away)
-INSERT INTO public.ledger_rows
-  (month, month_key, party_code, party_name, sale_value, slab, disc_amt, incentive, transfer_amt, status, paid_date, holder_name, ac_no, ifsc, updated_by)
-VALUES
-  ('Jan 2026', 202601, 'WRJ0105277', 'ANGIRA MOTORS', 40574, 4.00, 0, 1623, 1298, 'Success', '01-04-2026', 'SATYANARAYAN JANGID', '38260100009165', 'HDFC0000054', 'ADMIN'),
-  ('Feb 2026', 202602, 'WRJ0105277', 'ANGIRA MOTORS', 33559, 3.00, 0, 1007, 805,  'Success', '03-05-2026', 'SATYANARAYAN JANGID', '38260100009165', 'HDFC0000054', 'ADMIN'),
-  ('Mar 2026', 202603, 'WRJ0105277', 'ANGIRA MOTORS', 49264, 4.00, 0, 1971, 1576, 'Success', '06-10-2026', 'SATYANARAYAN JANGID', '38260100009165', 'HDFC0000054', 'ADMIN'),
-  ('Apr 2026', 202604, 'WRJ0105277', 'ANGIRA MOTORS', 24941, 0.00, 0, 0,    0,    '-',       '-',          '-',                   '-',              'HDFC0000054', 'ADMIN'),
-  ('May 2026', 202605, 'WRJ0105277', 'ANGIRA MOTORS', 59525, 4.00, 0, 2381, 1904, 'Success', '08-01-2026', 'SATYANARAYAN JANGID', '38260100009165', 'HDFC0000054', 'ADMIN'),
-  ('Jun 2026', 202606, 'WRJ0105277', 'ANGIRA MOTORS', 30415, 3.00, 0, 912,  729,  'Success', '15-09-2026', 'SATYANARAYAN JANGID', '38260100009165', 'HDFC0000054', 'ADMIN'),
-  ('Jul 2026', 202607, 'WRJ0105277', 'ANGIRA MOTORS', 28030, 0.00, 0, 0,    0,    '-',       '-',          '-',                   '-',              'HDFC0000054', 'ADMIN'),
-  ('Aug 2026', 202608, 'WRJ0105277', 'ANGIRA MOTORS', 14038, 0.00, 0, 0,    0,    '-',       '-',          '-',                   '-',              'HDFC0000054', 'ADMIN'),
-  ('Sep 2026', 202609, 'WRJ0105277', 'ANGIRA MOTORS', 26506, 0.00, 0, 0,    0,    '-',       '-',          '-',                   '-',              'HDFC0000054', 'ADMIN')
-ON CONFLICT (party_code, month) DO NOTHING;
-
-INSERT INTO public.bank_accounts (party_code, holder_name, ac_no, ifsc, branch_info, updated_by)
-VALUES
-  ('WRJ0105277', 'SATYANARAYAN JANGID', '38260100009165', 'HDFC0000054', '', 'ADMIN')
-ON CONFLICT (party_code) DO NOTHING;

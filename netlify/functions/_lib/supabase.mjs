@@ -70,6 +70,40 @@ export async function sbSelectAll(table, queryString = '') {
   return all;
 }
 
+export async function sbSelectPage(table, queryString = '', offset = 0, limit = 5000) {
+  const pageSize = 1000;
+  const safeOffset = Math.max(0, Math.floor(offset));
+  const safeLimit = Math.max(1, Math.min(5000, Math.floor(limit)));
+  const sep = queryString ? `?${queryString}` : '';
+  const requests = [];
+  for (let start = safeOffset; start < safeOffset + safeLimit; start += pageSize) {
+    const end = Math.min(start + pageSize, safeOffset + safeLimit) - 1;
+    requests.push(
+      sbRest(`${table}${sep}`, {
+        headers: {
+          Range: `${start}-${end}`,
+          'Range-Unit': 'items'
+        }
+      })
+    );
+  }
+  const batches = await Promise.all(requests);
+  const rows = [];
+  let hasMore = batches.length > 0;
+  for (const batch of batches) {
+    if (!Array.isArray(batch) || batch.length === 0) {
+      hasMore = false;
+      break;
+    }
+    rows.push(...batch);
+    if (batch.length < pageSize) {
+      hasMore = false;
+      break;
+    }
+  }
+  return { rows, nextOffset: safeOffset + rows.length, hasMore };
+}
+
 export async function sbStorageUpload(objectPath, buffer, contentType) {
   const { supabaseUrl, storageBucket } = getConfig();
   const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');

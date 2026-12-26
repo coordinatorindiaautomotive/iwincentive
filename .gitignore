@@ -4,3 +4,5 @@ node_modules/
 .env.*
 !.env.example
 *.log
+# Real bank/ledger imports contain sensitive financial data - never commit to Git
+supabase/data_import/

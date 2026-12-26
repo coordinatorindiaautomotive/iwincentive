@@ -7,7 +7,7 @@ const pad = n => String(n).padStart(2, '0');
 
 export function toNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
-  const n = Number(String(v ?? '').replace(/[₹,%\s]/g, ''));
+  const n = Number(String(v ?? '').replace(/[₹,%\s*]/g, ''));
   return Number.isFinite(n) ? n : 0;
 }
 
