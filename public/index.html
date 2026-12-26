@@ -355,7 +355,13 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
     <section id="view-upload" class="view">
       <div class="two">
         <div class="card-x">
-          <div class="card-head"><h2>Incentive sheet</h2><span class="muted" id="incBadge"></span></div>
+          <div class="card-head">
+            <h2>Incentive sheet</h2>
+            <div class="d-flex align-items-center gap-2">
+              <span class="muted" id="incBadge"></span>
+              <button type="button" class="btn btn-line btn-sm" onclick="downloadTemplate('incentive')"><i class="bi bi-download me-1"></i>Template</button>
+            </div>
+          </div>
           <div class="card-body-x">
             <p class="muted mb-2">Needs <strong>Month</strong> and <strong>Party Code</strong> columns.</p>
             <div class="mb-3">
@@ -370,7 +376,13 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
           </div>
         </div>
         <div class="card-x">
-          <div class="card-head"><h2>Payout reconciliation</h2><span class="muted" id="payBadge"></span></div>
+          <div class="card-head">
+            <h2>Payout reconciliation</h2>
+            <div class="d-flex align-items-center gap-2">
+              <span class="muted" id="payBadge"></span>
+              <button type="button" class="btn btn-line btn-sm" onclick="downloadTemplate('payout')"><i class="bi bi-download me-1"></i>Template</button>
+            </div>
+          </div>
           <div class="card-body-x">
             <label class="form-label" for="reconMonth">Payout month</label>
             <select id="reconMonth" class="form-select mb-3"></select>
@@ -384,7 +396,13 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
       </div>
 
       <div class="card-x mt-3">
-        <div class="card-head"><h2>Bank details master</h2><span class="muted" id="bankBadge"></span></div>
+        <div class="card-head">
+          <h2>Bank details master</h2>
+          <div class="d-flex align-items-center gap-2">
+            <span class="muted" id="bankBadge"></span>
+            <button type="button" class="btn btn-line btn-sm" onclick="downloadTemplate('bank')"><i class="bi bi-download me-1"></i>Template</button>
+          </div>
+        </div>
         <div class="card-body-x">
           <p class="muted mb-2">Needs <strong>Party Code</strong>, <strong>Name in Account</strong>, <strong>Account Number</strong>, and <strong>IFSC Code</strong>. Invalid IFSC, blank fields, and corrupted scientific-notation account numbers are skipped automatically.</p>
           <div class="row g-3 align-items-end">
@@ -1362,6 +1380,62 @@ async function decide(id, decision, modal) {
 // ============================================================
 // 8. UPLOAD & RECONCILIATION
 // ============================================================
+const UPLOAD_TEMPLATES = {
+  incentive: {
+    filename: 'incentive_upload_template',
+    sheet: 'RAW_INCENTIVE',
+    headers: ['Month', 'Party Code', 'Party Name', 'Sale Value', 'On Bill Discount', 'Achievment %', 'Incentive Value', 'Transfer Amount', 'Status', 'Date', 'Name', 'Account', 'IFSC'],
+    sample: ['Sep 2026', 'WRJ0100001', 'SAMPLE MOTORS', 50000, 0, 4, 2000, 1600, 'Success', '15-10-2026', 'SAMPLE ACCOUNT HOLDER', '123456789012', 'SBIN0001234'],
+    textCols: [1, 9, 11, 12],
+    widths: [11, 14, 24, 12, 16, 13, 15, 16, 11, 13, 24, 18, 14]
+  },
+  payout: {
+    filename: 'payout_reconciliation_template',
+    sheet: 'Payout',
+    headers: ['Account', 'Transfer Amount', 'Status', 'Date'],
+    sample: ['123456789012', 1600, 'Success', '15-10-2026'],
+    textCols: [0, 3],
+    widths: [18, 16, 12, 13]
+  },
+  bank: {
+    filename: 'bank_details_upload_template',
+    sheet: 'Data',
+    headers: ['Party Code', 'Name in Account', 'Account Number', 'IFSC Code', 'Branch Info'],
+    sample: ['WRJ0100001', 'SAMPLE ACCOUNT HOLDER', '123456789012', 'SBIN0001234', 'Main Branch Jaipur'],
+    textCols: [0, 2, 3],
+    widths: [14, 26, 18, 14, 22]
+  }
+};
+
+function downloadTemplate(kind) {
+  const tpl = UPLOAD_TEMPLATES[kind];
+  if (!tpl) return;
+  if (window.XLSX) {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([tpl.headers, tpl.sample]);
+    // Keep account/IFSC/date cells formatted as text so Excel preserves leading zeros
+    for (const c of tpl.textCols) {
+      const ref = XLSX.utils.encode_cell({ r: 1, c });
+      if (ws[ref]) { ws[ref].t = 's'; ws[ref].z = '@'; }
+    }
+    ws['!cols'] = tpl.widths.map(wch => ({ wch }));
+    XLSX.utils.book_append_sheet(wb, ws, tpl.sheet);
+    XLSX.writeFile(wb, `${tpl.filename}.xlsx`);
+    toast('success', `Downloaded ${tpl.filename}.xlsx`);
+    return;
+  }
+  const lines = [
+    tpl.headers.map(csvCell).join(','),
+    tpl.sample.map((v, i) => (tpl.textCols.includes(i) && /^\d+$/.test(String(v))) ? `"=""${v}"""` : csvCell(v)).join(',')
+  ];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = `${tpl.filename}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('success', `Downloaded ${tpl.filename}.csv`);
+}
+
 function readSheet(file, preferred, done) {
   if (!window.XLSX) return alertBox('error', 'Excel reader not loaded', 'Check your internet connection and reload.');
   const isCsv = /\.csv$/i.test(file.name);
