@@ -3,11 +3,16 @@ import { HttpError } from './http.mjs';
 
 function authHeaders(extra = {}) {
   const { serviceRoleKey } = getConfig();
-  return {
+  const headers = {
     apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
     ...extra
   };
+  // New opaque Supabase secret keys (sb_secret_...) must NOT be sent as Bearer JWTs.
+  // Legacy service_role JWT keys (eyJ...) require both apikey and Authorization headers.
+  if (!serviceRoleKey.startsWith('sb_secret_')) {
+    headers.Authorization = `Bearer ${serviceRoleKey}`;
+  }
+  return headers;
 }
 
 export async function sbRest(path, { method = 'GET', body = undefined, headers = {}, prefer = '' } = {}) {
