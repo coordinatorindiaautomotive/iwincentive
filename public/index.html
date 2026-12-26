@@ -412,8 +412,10 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
       <div class="card-x mt-3">
         <div class="card-head">
           <h2>Bank details master</h2>
-          <div class="d-flex align-items-center gap-2">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="muted" id="bankBadge"></span>
+            <button type="button" class="btn btn-line btn-sm" onclick="exportAllBankDetails('xlsx')"><i class="bi bi-file-earmark-excel me-1"></i>Download all</button>
+            <button type="button" class="btn btn-line btn-sm" onclick="exportAllBankDetails('csv')"><i class="bi bi-filetype-csv me-1"></i>CSV</button>
             <button type="button" class="btn btn-line btn-sm" onclick="downloadTemplate('bank')"><i class="bi bi-download me-1"></i>Template</button>
           </div>
         </div>
@@ -746,7 +748,10 @@ async function syncFromServer(showToast = false) {
       await fetchPartyRows(activeParty, versionChanged);
     }
 
-    refreshAll();
+    if ($('bankBadge') && bankAccounts.size) {
+    $('bankBadge').textContent = `${bankAccounts.size.toLocaleString('en-IN')} saved`;
+  }
+  refreshAll();
     setSync('Synced', 'ok');
     if (showToast) toast('success', versionChanged ? 'Updated with latest records' : 'Already up to date');
   } catch (err) {
@@ -1513,6 +1518,58 @@ const UPLOAD_TEMPLATES = {
     widths: [14, 26, 18, 14, 22]
   }
 };
+
+function exportAllBankDetails(format = 'xlsx') {
+  if (currentUser?.role !== 'admin') {
+    return alertBox('error', 'Admin access required', 'Only administrators can download all bank details.');
+  }
+  if (!bankAccounts.size) {
+    return toast('info', 'No bank details available to download');
+  }
+  const partyNameMap = new Map(partyList.map(p => [p.code, p.name]));
+  const headers = ['Party Code', 'Party Name', 'Name in Account', 'Account Number', 'IFSC Code', 'Branch Info', 'Updated At'];
+  const rows = [...bankAccounts.values()]
+    .sort((a, b) => String(a.partyCode).localeCompare(String(b.partyCode)))
+    .map(b => [
+      b.partyCode || '',
+      partyNameMap.get(b.partyCode) || '',
+      b.name || '',
+      String(b.acNo || ''),
+      b.ifsc || '',
+      b.branchInfo || '',
+      fmtDateTime(b.updatedAt)
+    ]);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const baseName = `all_bank_details_${stamp}`;
+
+  if (format === 'xlsx' && window.XLSX) {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    // Keep Party Code, Account Number, and IFSC formatted strictly as text
+    for (let r = 1; r <= rows.length; r++) {
+      for (const c of [0, 3, 4]) {
+        const ref = XLSX.utils.encode_cell({ r, c });
+        if (ws[ref]) { ws[ref].t = 's'; ws[ref].z = '@'; }
+      }
+    }
+    ws['!cols'] = [14, 28, 28, 20, 14, 24, 20].map(wch => ({ wch }));
+    XLSX.utils.book_append_sheet(wb, ws, 'BankDetails');
+    XLSX.writeFile(wb, `${baseName}.xlsx`);
+    toast('success', `Downloaded ${rows.length.toLocaleString('en-IN')} bank accounts (.xlsx)`);
+    return;
+  }
+
+  const lines = [
+    headers.map(csvCell).join(','),
+    ...rows.map(r => r.map((v, i) => (i === 3 && /^\d+$/.test(String(v))) ? `"=""${v}"""` : csvCell(v)).join(','))
+  ];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = `${baseName}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('success', `Downloaded ${rows.length.toLocaleString('en-IN')} bank accounts (.csv)`);
+}
 
 function downloadTemplate(kind) {
   const tpl = UPLOAD_TEMPLATES[kind];
