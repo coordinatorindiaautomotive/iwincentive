@@ -1,0 +1,13 @@
+{
+  "name": "incentive-master-portal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dealer incentive ledger, bank approval portal, and payout reconciliation (Netlify + Supabase)",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "hash-password": "node scripts/hash-password.mjs"
+  }
+}

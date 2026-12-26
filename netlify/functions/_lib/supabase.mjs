@@ -1,0 +1,113 @@
+import { getConfig } from './config.mjs';
+import { HttpError } from './http.mjs';
+
+function authHeaders(extra = {}) {
+  const { serviceRoleKey } = getConfig();
+  return {
+    apikey: serviceRoleKey,
+    Authorization: `Bearer ${serviceRoleKey}`,
+    ...extra
+  };
+}
+
+export async function sbRest(path, { method = 'GET', body = undefined, headers = {}, prefer = '' } = {}) {
+  const { supabaseUrl } = getConfig();
+  const reqHeaders = authHeaders({ ...headers });
+  if (body !== undefined && !reqHeaders['Content-Type']) {
+    reqHeaders['Content-Type'] = 'application/json';
+  }
+  if (prefer) {
+    reqHeaders.Prefer = prefer;
+  }
+
+  const res = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
+    method,
+    headers: reqHeaders,
+    body: body === undefined ? undefined : (typeof body === 'string' ? body : JSON.stringify(body))
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    let message = `Database error (${res.status})`;
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed?.message) message = parsed.message;
+    } catch {
+      if (text) message = text.slice(0, 200);
+    }
+    throw new HttpError(message, res.status >= 500 ? 502 : res.status);
+  }
+
+  if (res.status === 204) return null;
+  const ct = res.headers.get('content-type') || '';
+  if (ct.includes('application/json')) return res.json();
+  return res.text();
+}
+
+export async function sbSelectAll(table, queryString = '') {
+  const pageSize = 1000;
+  let offset = 0;
+  const all = [];
+  const sep = queryString ? `?${queryString}` : '';
+
+  while (true) {
+    const batch = await sbRest(`${table}${sep}`, {
+      headers: {
+        Range: `${offset}-${offset + pageSize - 1}`,
+        'Range-Unit': 'items'
+      }
+    });
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    all.push(...batch);
+    if (batch.length < pageSize) break;
+    offset += pageSize;
+  }
+  return all;
+}
+
+export async function sbStorageUpload(objectPath, buffer, contentType) {
+  const { supabaseUrl, storageBucket } = getConfig();
+  const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
+  const res = await fetch(`${supabaseUrl}/storage/v1/object/${storageBucket}/${encodedPath}`, {
+    method: 'POST',
+    headers: authHeaders({
+      'Content-Type': contentType,
+      'x-upsert': 'false'
+    }),
+    body: buffer
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new HttpError(`Proof upload failed (${res.status}): ${text.slice(0, 160)}`, 502);
+  }
+  return objectPath;
+}
+
+export async function sbStorageDownload(objectPath) {
+  const { supabaseUrl, storageBucket } = getConfig();
+  const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
+  const res = await fetch(`${supabaseUrl}/storage/v1/object/${storageBucket}/${encodedPath}`, {
+    method: 'GET',
+    headers: authHeaders()
+  });
+
+  if (!res.ok) {
+    throw new HttpError(res.status === 404 ? 'Proof file not found in storage.' : `Failed to load proof (${res.status}).`, res.status === 404 ? 404 : 502);
+  }
+
+  const arrayBuf = await res.arrayBuffer();
+  return {
+    buffer: Buffer.from(arrayBuf),
+    contentType: res.headers.get('content-type') || 'application/octet-stream'
+  };
+}
+
+export async function sbStorageDelete(objectPath) {
+  const { supabaseUrl, storageBucket } = getConfig();
+  const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
+  await fetch(`${supabaseUrl}/storage/v1/object/${storageBucket}/${encodedPath}`, {
+    method: 'DELETE',
+    headers: authHeaders()
+  }).catch(() => {});
+}

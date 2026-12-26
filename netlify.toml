@@ -1,0 +1,66 @@
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/auth/login"
+  to = "/.netlify/functions/auth-login"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/auth/logout"
+  to = "/.netlify/functions/auth-logout"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/auth/me"
+  to = "/.netlify/functions/auth-me"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/ledger"
+  to = "/.netlify/functions/ledger"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/bank-accounts"
+  to = "/.netlify/functions/bank-accounts"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/bank-requests"
+  to = "/.netlify/functions/bank-requests"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/bank-proof"
+  to = "/.netlify/functions/bank-proof"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/users"
+  to = "/.netlify/functions/users"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/recon-logs"
+  to = "/.netlify/functions/recon-logs"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/keepalive"
+  to = "/.netlify/functions/keepalive"
+  status = 200
+  force = true
