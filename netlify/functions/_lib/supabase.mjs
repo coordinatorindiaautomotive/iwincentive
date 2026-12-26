@@ -67,6 +67,34 @@ export async function sbTableMeta(table, orderCol = 'updated_at') {
   return { count, maxUpdatedAt, version: `${count}|${maxUpdatedAt}` };
 }
 
+export async function sbSelectParallel(table, queryString = '', totalCount = 0, concurrency = 8) {
+  const pageSize = 1000;
+  const sep = queryString ? `?${queryString}` : '';
+  if (!totalCount || totalCount <= pageSize) {
+    return sbSelectAll(table, queryString);
+  }
+  const offsets = [];
+  for (let off = 0; off < totalCount; off += pageSize) offsets.push(off);
+  const all = [];
+  for (let i = 0; i < offsets.length; i += concurrency) {
+    const slice = offsets.slice(i, i + concurrency);
+    const batches = await Promise.all(
+      slice.map(off =>
+        sbRest(`${table}${sep}`, {
+          headers: {
+            Range: `${off}-${off + pageSize - 1}`,
+            'Range-Unit': 'items'
+          }
+        })
+      )
+    );
+    for (const batch of batches) {
+      if (Array.isArray(batch) && batch.length > 0) all.push(...batch);
+    }
+  }
+  return all;
+}
+
 export async function sbSelectAll(table, queryString = '') {
   const pageSize = 1000;
   let offset = 0;

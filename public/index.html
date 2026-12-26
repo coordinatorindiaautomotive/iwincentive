@@ -545,7 +545,8 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 let currentUser = null;
-let ledgerRows = [];
+let ledgerVersion = '';
+let allMonths = [];
 let partyIndex = new Map();
 let partyList = [];
 let bankAccounts = new Map();
@@ -682,7 +683,6 @@ function refreshAll() {
 }
 
 function forceLogout(message) {
-  cacheDelete('ledger_auth');
   currentUser = null;
   resetClientState();
   $('appShell').classList.remove('active');
@@ -694,95 +694,30 @@ function forceLogout(message) {
   }
 }
 
-// ============================================================
-// 3b. INDEXEDDB LEDGER CACHE (avoids re-downloading unchanged rows)
-// ============================================================
-const CACHE_DB = 'incentive_master_cache_v2';
-const CACHE_STORE = 'kv';
-const ledgerCacheKey = () => (currentUser?.role === 'guest' ? 'ledger_guest' : 'ledger_auth');
-
-function openCacheDb() {
-  return new Promise((resolve, reject) => {
-    if (!('indexedDB' in window)) return reject(new Error('IndexedDB unavailable'));
-    const req = indexedDB.open(CACHE_DB, 1);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains(CACHE_STORE)) req.result.createObjectStore(CACHE_STORE);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-async function cacheGet(key) {
-  try {
-    const db = await openCacheDb();
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(CACHE_STORE, 'readonly');
-      const r = tx.objectStore(CACHE_STORE).get(key);
-      r.onsuccess = () => resolve(r.result || null);
-      r.onerror = () => reject(r.error);
-    });
-  } catch { return null; }
-}
-async function cacheSet(key, value) {
-  try {
-    const db = await openCacheDb();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(CACHE_STORE, 'readwrite');
-      tx.objectStore(CACHE_STORE).put(value, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch { /* ignore storage quota / private mode */ }
-}
-async function cacheDelete(key) {
-  try {
-    const db = await openCacheDb();
-    await new Promise(resolve => {
-      const tx = db.transaction(CACHE_STORE, 'readwrite');
-      tx.objectStore(CACHE_STORE).delete(key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    });
-  } catch { /* ignore */ }
-}
-
-async function fetchAllLedgerPaged(showProgress = true) {
-  const pageLimit = 3000;
-  let offset = 0;
-  const all = [];
-  while (true) {
-    if (showProgress && offset > 0) {
-      setSync(`Loading ${offset.toLocaleString('en-IN')}+...`);
-    }
-    const page = await apiJson(`/ledger?offset=${offset}&limit=${pageLimit}`, {}, 45000);
-    if (Array.isArray(page)) {
-      all.push(...page);
-      break;
-    }
-    const batch = Array.isArray(page?.rows) ? page.rows : [];
-    all.push(...batch);
-    if (!page?.hasMore || batch.length === 0) break;
-    offset = page.nextOffset || (offset + batch.length);
-  }
-  return all;
+async function fetchPartyRows(code, force = false) {
+  if (!code) return [];
+  if (!force && partyIndex.has(code)) return partyIndex.get(code);
+  const rows = await apiJson(`/ledger?partyCode=${encodeURIComponent(code)}`, {}, 15000);
+  const clean = (Array.isArray(rows) ? rows : []).map(normaliseRow);
+  partyIndex.set(code, clean);
+  return clean;
 }
 
 async function syncFromServer(showToast = false) {
   if (!currentUser) return;
-  const key = ledgerCacheKey();
-  setSync('Checking...');
+  setSync('Syncing...');
   try {
-    const metaJobs = [
-      apiJson('/ledger?meta=1', {}, 15000),
+    const jobs = [
+      apiJson('/ledger?bootstrap=1', {}, 30000),
       apiJson('/bank-accounts')
     ];
     if (currentUser.role !== 'guest') {
-      metaJobs.push(apiJson('/bank-requests'));
+      jobs.push(apiJson('/bank-requests'));
     }
     if (currentUser.role === 'admin') {
-      metaJobs.push(apiJson('/recon-logs'), apiJson('/users'));
+      jobs.push(apiJson('/recon-logs'), apiJson('/users'));
     }
-    const [meta, bankData, reqData, reconData, userData] = await Promise.all(metaJobs);
+    const [boot, bankData, reqData, reconData, userData] = await Promise.all(jobs);
 
     bankAccounts = new Map();
     for (const b of (Array.isArray(bankData) ? bankData : [])) {
@@ -795,26 +730,25 @@ async function syncFromServer(showToast = false) {
       renderUsers();
     }
 
-    const version = meta?.version || '';
-    const cached = version ? await cacheGet(key) : null;
-    let downloaded = false;
+    const nextVersion = boot?.version || '';
+    const versionChanged = nextVersion !== ledgerVersion;
+    ledgerVersion = nextVersion;
+    partyList = Array.isArray(boot?.parties) ? boot.parties : [];
+    allMonths = Array.isArray(boot?.months) ? boot.months : [];
+    if (versionChanged) partyIndex = new Map();
 
-    if (cached && cached.version === version && Array.isArray(cached.rows)) {
-      ledgerRows = cached.rows;
-    } else if (meta?.count === 0) {
-      ledgerRows = [];
-      if (version) await cacheSet(key, { version, rows: [] });
-    } else {
-      setSync('Syncing updates...');
-      const fresh = await fetchAllLedgerPaged(true);
-      ledgerRows = fresh.map(normaliseRow);
-      downloaded = true;
-      if (version) await cacheSet(key, { version, rows: ledgerRows });
+    if (partyList.length && !partyList.some(p => p.code === activeParty)) {
+      activeParty = partyList[0].code;
+    }
+    if (!partyList.length) activeParty = '';
+
+    if (activeParty) {
+      await fetchPartyRows(activeParty, versionChanged);
     }
 
     refreshAll();
     setSync('Synced', 'ok');
-    if (showToast) toast('success', downloaded ? 'Updated with latest records' : 'Already up to date');
+    if (showToast) toast('success', versionChanged ? 'Updated with latest records' : 'Already up to date');
   } catch (err) {
     if (err.status === 401) {
       forceLogout('Session expired. Please sign in again.');
@@ -929,7 +863,8 @@ async function openUserPortal() {
 }
 
 function resetClientState() {
-  ledgerRows = [];
+  ledgerVersion = '';
+  allMonths = [];
   partyIndex = new Map();
   partyList = [];
   bankAccounts = new Map();
@@ -1000,7 +935,6 @@ async function handleLogin(e) {
 
 async function logout() {
   toggleSide(false);
-  await cacheDelete('ledger_auth');
   await fetchWithTimeout(`${API_BASE}/auth/logout`, { method: 'POST' }, 5000).catch(() => {});
   currentUser = null;
   resetClientState();
@@ -1039,17 +973,7 @@ function switchView(view) {
 // 5. INDEX, PARTY SEARCH, FILTERS
 // ============================================================
 function rebuildIndex() {
-  partyIndex = new Map();
-  for (const r of ledgerRows) {
-    const code = String(r.partyCode || '').trim();
-    if (!code) continue;
-    if (!partyIndex.has(code)) partyIndex.set(code, []);
-    partyIndex.get(code).push(r);
-  }
-  partyList = [...partyIndex.entries()]
-    .map(([code, rows]) => ({ code, name: rows[0].partyName || code }))
-    .sort((a, b) => a.code.localeCompare(b.code));
-  if (partyList.length && !partyIndex.has(activeParty)) activeParty = partyList[0].code;
+  if (partyList.length && !partyList.some(p => p.code === activeParty)) activeParty = partyList[0].code;
   if (!partyList.length) activeParty = '';
 }
 
@@ -1077,11 +1001,23 @@ function paintSuggest() {
     ? matches.map((p, i) => `<button type="button" class="${i === hi ? 'hi' : ''}" data-i="${i}"><span class="code num">${esc(p.code)}</span><span>${esc(p.name)}</span></button>`).join('')
     : '<div class="px-3 py-2 muted">No matching party</div>';
 }
-function choose(i) {
+async function choose(i) {
   if (!matches[i]) return;
-  activeParty = matches[i].code;
+  const code = matches[i].code;
+  activeParty = code;
   closeSuggest();
   $('partyInput').blur();
+  if (!partyIndex.has(code)) {
+    setSync('Loading party...');
+    try {
+      await fetchPartyRows(code);
+      setSync('Synced', 'ok');
+    } catch (err) {
+      setSync('Sync error', 'bad');
+      toast('error', err.message || 'Could not load party ledger');
+    }
+  }
+  if (activeParty !== code) return;
   renderLedger();
   if ($('view-bank').classList.contains('active')) populateBankForm();
 }
@@ -1107,8 +1043,8 @@ $('suggest').addEventListener('mousedown', e => {
   if (b) choose(+b.dataset.i);
 });
 
-const allYears = () => [...new Set(ledgerRows.map(r => yearOf(r.month)).filter(Boolean))].sort();
-const availableMonths = () => [...new Set(ledgerRows.filter(r => !selectedYears || selectedYears.has(yearOf(r.month))).map(r => r.month).filter(Boolean))]
+const allYears = () => [...new Set(allMonths.map(m => yearOf(m)).filter(Boolean))].sort();
+const availableMonths = () => allMonths.filter(m => !selectedYears || selectedYears.has(yearOf(m)))
   .sort((a, b) => monthKey(a) - monthKey(b));
 
 function renderCheckMenu(menuId, btnId, label, values, selected, onChange) {
@@ -1140,7 +1076,7 @@ function populateFilters() {
     renderMonthMenu();
   });
   renderMonthMenu();
-  const months = [...new Set(ledgerRows.map(r => r.month).filter(Boolean))].sort((a, b) => monthKey(a) - monthKey(b));
+  const months = [...allMonths].sort((a, b) => monthKey(a) - monthKey(b));
   const prev = $('reconMonth').value;
   $('reconMonth').innerHTML = months.map(m => `<option>${esc(m)}</option>`).join('');
   $('reconMonth').value = months.includes(prev) ? prev : (months[months.length - 1] || '');
@@ -1838,9 +1774,19 @@ async function runReconciliation() {
   if (!payoutRows.length) return alertBox('warning', 'No payout sheet', 'Add the payout file first.');
   if (!month) return alertBox('warning', 'No month selected', 'Upload an incentive sheet first.');
 
+  setSync('Loading month...');
+  let monthRows = [];
+  try {
+    const rawMonth = await apiJson(`/ledger?month=${encodeURIComponent(month)}`, {}, 30000);
+    monthRows = (Array.isArray(rawMonth) ? rawMonth : []).map(normaliseRow);
+    setSync('Synced', 'ok');
+  } catch (err) {
+    setSync('Sync error', 'bad');
+    return alertBox('error', 'Could not load month data', err.message);
+  }
+
   const map = new Map();
-  for (const r of ledgerRows) {
-    if (r.month !== month) continue;
+  for (const r of monthRows) {
     const key = normAc(hasVal(r.acNo) ? r.acNo : bankOf(r.partyCode)?.acNo);
     if (!key) continue;
     if (!map.has(key)) map.set(key, []);
