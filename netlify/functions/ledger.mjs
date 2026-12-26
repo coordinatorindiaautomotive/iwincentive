@@ -1,6 +1,6 @@
 import { maskAcNo, requireAuth } from './_lib/auth.mjs';
 import { apiError, handleRouteError, json, readJson } from './_lib/http.mjs';
-import { sbRest, sbSelectAll, sbSelectPage } from './_lib/supabase.mjs';
+import { sbRest, sbSelectAll, sbSelectPage, sbTableMeta } from './_lib/supabase.mjs';
 import { fromDbLedgerRow, toDbLedgerRow, toNum } from './_lib/validation.mjs';
 
 const UPSERT_CHUNK = 500;
@@ -19,6 +19,11 @@ export default async function handler(req) {
       };
 
       const url = new URL(req.url);
+      if (url.searchParams.get('meta') === '1') {
+        const meta = await sbTableMeta('ledger_rows', 'updated_at');
+        return json(meta);
+      }
+
       const query = 'select=month,month_key,party_code,party_name,sale_value,slab,disc_amt,incentive,transfer_amt,status,paid_date,holder_name,ac_no,ifsc&order=month_key.asc,party_code.asc';
 
       if (url.searchParams.has('limit')) {

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { requireAuth } from './_lib/auth.mjs';
+import { maskAcNo, requireAuth } from './_lib/auth.mjs';
 import { getConfig } from './_lib/config.mjs';
 import { apiError, handleRouteError, json, readJson } from './_lib/http.mjs';
 import { sbRest, sbSelectAll, sbStorageDelete, sbStorageUpload } from './_lib/supabase.mjs';
@@ -12,20 +12,20 @@ import {
   safePartySegment
 } from './_lib/validation.mjs';
 
-function mapRequestRow(r) {
+function mapRequestRow(r, { maskAccount = false } = {}) {
   return {
     id: Number(r.id),
     type: r.type,
     partyCode: r.party_code,
     user: r.requested_by,
     holder: r.holder_name,
-    acNo: r.ac_no,
+    acNo: maskAccount ? maskAcNo(r.ac_no) : r.ac_no,
     ifsc: r.ifsc,
     branchInfo: r.branch_info || '',
-    proofName: r.proof_name || '',
-    proofType: r.proof_type || '',
-    proofSize: Number(r.proof_size) || 0,
-    hasProof: Boolean(r.proof_path),
+    proofName: maskAccount ? '' : (r.proof_name || ''),
+    proofType: maskAccount ? '' : (r.proof_type || ''),
+    proofSize: maskAccount ? 0 : (Number(r.proof_size) || 0),
+    hasProof: maskAccount ? false : Boolean(r.proof_path),
     status: r.status,
     reviewNote: r.review_note || '',
     reviewedBy: r.reviewed_by || '',
@@ -37,21 +37,37 @@ function mapRequestRow(r) {
 export default async function handler(req) {
   try {
     if (req.method === 'GET') {
-      const auth = requireAuth(req);
+      const auth = requireAuth(req, { allowGuest: true });
       if (auth.response) return auth.response;
+
+      if (auth.user.role === 'guest') {
+        const url = new URL(req.url);
+        const partyCode = String(url.searchParams.get('partyCode') || '').trim().toUpperCase();
+        if (!partyCode) return json([]);
+        const rows = await sbRest(
+          `bank_requests?party_code=eq.${encodeURIComponent(partyCode)}&select=id,type,party_code,requested_by,holder_name,ac_no,ifsc,branch_info,status,review_note,reviewed_by,reviewed_at,created_at&order=created_at.desc&limit=20`
+        );
+        return json((Array.isArray(rows) ? rows : []).map(r => mapRequestRow(r, { maskAccount: true })));
+      }
 
       const rows = await sbSelectAll(
         'bank_requests',
         'select=id,type,party_code,requested_by,holder_name,ac_no,ifsc,branch_info,proof_name,proof_type,proof_size,proof_path,status,review_note,reviewed_by,reviewed_at,created_at&order=created_at.desc'
       );
-      return json(rows.map(mapRequestRow));
+      return json(rows.map(r => mapRequestRow(r)));
     }
 
     if (req.method === 'POST') {
-      const auth = requireAuth(req);
+      const auth = requireAuth(req, { allowGuest: true });
       if (auth.response) return auth.response;
 
       const body = await readJson(req);
+      const isGuest = auth.user.role === 'guest';
+      const requesterName = String(body.requesterName || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (isGuest && requesterName.length < 2) {
+        return apiError('Please enter your name or branch name.', 400);
+      }
+      const requestedBy = isGuest ? `USER: ${requesterName.toUpperCase()}` : auth.user.uid;
       const partyCode = String(body.partyCode || '').trim().toUpperCase();
       const holder = String(body.holder || '').trim().toUpperCase();
       const acNo = String(body.acNo || '').trim();
@@ -113,7 +129,7 @@ export default async function handler(req) {
           body: {
             type,
             party_code: partyCode,
-            requested_by: auth.user.uid,
+            requested_by: requestedBy,
             holder_name: holder,
             ac_no: acNo,
             ifsc,
@@ -127,7 +143,7 @@ export default async function handler(req) {
           prefer: 'return=representation'
         });
         const row = Array.isArray(inserted) ? inserted[0] : inserted;
-        return json({ ok: true, request: mapRequestRow(row) }, 201);
+        return json({ ok: true, request: mapRequestRow(row, { maskAccount: isGuest }) }, 201);
       } catch (dbErr) {
         await sbStorageDelete(objectPath);
         throw dbErr;

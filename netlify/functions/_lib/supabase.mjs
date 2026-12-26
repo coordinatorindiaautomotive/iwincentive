@@ -49,6 +49,24 @@ export async function sbRest(path, { method = 'GET', body = undefined, headers =
   return res.text();
 }
 
+export async function sbTableMeta(table, orderCol = 'updated_at') {
+  const { supabaseUrl } = getConfig();
+  const res = await fetch(`${supabaseUrl}/rest/v1/${table}?select=${orderCol}&order=${orderCol}.desc&limit=1`, {
+    method: 'GET',
+    headers: authHeaders({ Prefer: 'count=exact' })
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new HttpError(text.slice(0, 200) || `Database error (${res.status})`, res.status >= 500 ? 502 : res.status);
+  }
+  const cr = res.headers.get('content-range') || '';
+  const m = cr.match(/\/(\d+)$/);
+  const count = m ? Number(m[1]) : 0;
+  const rows = await res.json().catch(() => []);
+  const maxUpdatedAt = Array.isArray(rows) && rows[0]?.[orderCol] ? String(rows[0][orderCol]) : '';
+  return { count, maxUpdatedAt, version: `${count}|${maxUpdatedAt}` };
+}
+
 export async function sbSelectAll(table, queryString = '') {
   const pageSize = 1000;
   let offset = 0;

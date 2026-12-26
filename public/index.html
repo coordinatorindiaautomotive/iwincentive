@@ -208,7 +208,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
             <i class="bi bi-shield-lock fs-5"></i>
             <span><strong>Admin</strong> <small class="muted">— Sign in with ID &amp; password</small></span>
           </button>
-          <div class="small muted text-center mt-2">User view opens directly with bank account numbers masked (read-only).</div>
+          <div class="small muted text-center mt-2">User view opens directly (account numbers masked) and allows submitting bank change requests for Admin approval.</div>
         </div>
         <div id="adminLoginWrap" hidden>
           <form onsubmit="handleLogin(event)">
@@ -238,7 +238,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
     <div class="side-brand"><div class="brand"><span class="brand-box"></span><span>Incentive Master</span></div></div>
     <nav aria-label="Main">
       <button class="tab active" data-view="dashboard" onclick="switchView('dashboard')"><i class="bi bi-journal-text"></i>Ledger</button>
-      <button class="tab auth-only" data-view="bank" onclick="switchView('bank')"><i class="bi bi-bank"></i>Bank details</button>
+      <button class="tab" data-view="bank" onclick="switchView('bank')"><i class="bi bi-bank"></i>Bank details</button>
       <div class="side-label admin-only">Administration</div>
       <button class="tab admin-only" data-view="upload" onclick="switchView('upload')"><i class="bi bi-cloud-arrow-up"></i>Upload centre</button>
       <button class="tab admin-only" data-view="requests" onclick="switchView('requests')"><i class="bi bi-patch-check"></i>Bank requests<span class="count" id="reqBadge" hidden></span></button>
@@ -276,7 +276,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
           <div><h1 id="pName">-</h1><div class="muted num" id="pCode">-</div></div>
           <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="pill nil" id="pBankPill">-</span>
-            <button class="btn btn-line btn-sm auth-only" id="pBankBtn" onclick="switchView('bank')">Update bank details</button>
+            <button class="btn btn-line btn-sm" id="pBankBtn" onclick="switchView('bank')">Update bank details</button>
           </div>
         </div>
         <dl class="details">
@@ -334,6 +334,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
           <form id="bankForm" onsubmit="submitBank(event)">
             <div class="row g-3">
               <div class="col-md-6"><label class="form-label" for="bkCode">Party code</label><input id="bkCode" class="form-control" readonly disabled /></div>
+              <div class="col-md-6" id="bkRequesterWrap" hidden><label class="form-label" for="bkRequester">Your name / branch</label><input id="bkRequester" class="form-control" maxlength="60" placeholder="e.g. Jaipur Branch / Ramesh" /></div>
               <div class="col-md-6"><label class="form-label" for="bkHolder">Account holder name</label><input id="bkHolder" class="form-control" required /></div>
               <div class="col-md-6"><label class="form-label" for="bkAc">Account number</label><input id="bkAc" class="form-control num" inputmode="numeric" maxlength="18" autocomplete="off" required /></div>
               <div class="col-md-6"><label class="form-label" for="bkAc2">Re-enter account number</label><input id="bkAc2" class="form-control num" inputmode="numeric" maxlength="18" autocomplete="off" onpaste="return false" required /></div>
@@ -681,22 +682,78 @@ function refreshAll() {
 }
 
 function forceLogout(message) {
+  cacheDelete('ledger_auth');
   currentUser = null;
   resetClientState();
   $('appShell').classList.remove('active');
   $('loginScreen').style.display = '';
+  showLoginChoice();
   if (message) {
     $('loginError').textContent = message;
     $('loginError').style.display = 'block';
   }
 }
 
-async function fetchAllLedgerPaged() {
+// ============================================================
+// 3b. INDEXEDDB LEDGER CACHE (avoids re-downloading unchanged rows)
+// ============================================================
+const CACHE_DB = 'incentive_master_cache_v1';
+const CACHE_STORE = 'kv';
+const ledgerCacheKey = () => (currentUser?.role === 'guest' ? 'ledger_guest' : 'ledger_auth');
+
+function openCacheDb() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) return reject(new Error('IndexedDB unavailable'));
+    const req = indexedDB.open(CACHE_DB, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(CACHE_STORE)) req.result.createObjectStore(CACHE_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function cacheGet(key) {
+  try {
+    const db = await openCacheDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(CACHE_STORE, 'readonly');
+      const r = tx.objectStore(CACHE_STORE).get(key);
+      r.onsuccess = () => resolve(r.result || null);
+      r.onerror = () => reject(r.error);
+    });
+  } catch { return null; }
+}
+async function cacheSet(key, value) {
+  try {
+    const db = await openCacheDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(CACHE_STORE, 'readwrite');
+      tx.objectStore(CACHE_STORE).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch { /* ignore storage quota / private mode */ }
+}
+async function cacheDelete(key) {
+  try {
+    const db = await openCacheDb();
+    await new Promise(resolve => {
+      const tx = db.transaction(CACHE_STORE, 'readwrite');
+      tx.objectStore(CACHE_STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch { /* ignore */ }
+}
+
+async function fetchAllLedgerPaged(showProgress = true) {
   const pageLimit = 3000;
   let offset = 0;
   const all = [];
   while (true) {
-    setSync(offset ? `Loading ${offset.toLocaleString('en-IN')}+...` : 'Syncing...');
+    if (showProgress && offset > 0) {
+      setSync(`Loading ${offset.toLocaleString('en-IN')}+...`);
+    }
     const page = await apiJson(`/ledger?offset=${offset}&limit=${pageLimit}`, {}, 45000);
     if (Array.isArray(page)) {
       all.push(...page);
@@ -712,33 +769,52 @@ async function fetchAllLedgerPaged() {
 
 async function syncFromServer(showToast = false) {
   if (!currentUser) return;
-  setSync('Syncing...');
+  const key = ledgerCacheKey();
+  setSync('Checking...');
   try {
-    const jobs = [
-      fetchAllLedgerPaged(),
+    const metaJobs = [
+      apiJson('/ledger?meta=1', {}, 15000),
       apiJson('/bank-accounts')
     ];
     if (currentUser.role !== 'guest') {
-      jobs.push(apiJson('/bank-requests'));
+      metaJobs.push(apiJson('/bank-requests'));
     }
     if (currentUser.role === 'admin') {
-      jobs.push(apiJson('/recon-logs'), apiJson('/users'));
+      metaJobs.push(apiJson('/recon-logs'), apiJson('/users'));
     }
-    const results = await Promise.all(jobs);
-    ledgerRows = (Array.isArray(results[0]) ? results[0] : []).map(normaliseRow);
+    const [meta, bankData, reqData, reconData, userData] = await Promise.all(metaJobs);
+
     bankAccounts = new Map();
-    for (const b of (Array.isArray(results[1]) ? results[1] : [])) {
+    for (const b of (Array.isArray(bankData) ? bankData : [])) {
       bankAccounts.set(b.partyCode, b);
     }
-    bankRequests = currentUser.role !== 'guest' && Array.isArray(results[2]) ? results[2] : [];
+    bankRequests = currentUser.role !== 'guest' && Array.isArray(reqData) ? reqData : [];
     if (currentUser.role === 'admin') {
-      reconLogs = Array.isArray(results[3]) ? results[3] : [];
-      usersList = Array.isArray(results[4]) ? results[4] : [];
+      reconLogs = Array.isArray(reconData) ? reconData : [];
+      usersList = Array.isArray(userData) ? userData : [];
       renderUsers();
     }
+
+    const version = meta?.version || '';
+    const cached = version ? await cacheGet(key) : null;
+    let downloaded = false;
+
+    if (cached && cached.version === version && Array.isArray(cached.rows)) {
+      ledgerRows = cached.rows;
+    } else if (meta?.count === 0) {
+      ledgerRows = [];
+      if (version) await cacheSet(key, { version, rows: [] });
+    } else {
+      setSync('Syncing updates...');
+      const fresh = await fetchAllLedgerPaged(true);
+      ledgerRows = fresh.map(normaliseRow);
+      downloaded = true;
+      if (version) await cacheSet(key, { version, rows: ledgerRows });
+    }
+
     refreshAll();
     setSync('Synced', 'ok');
-    if (showToast) toast('success', 'Data refreshed from database');
+    if (showToast) toast('success', downloaded ? 'Updated with latest records' : 'Already up to date');
   } catch (err) {
     if (err.status === 401) {
       forceLogout('Session expired. Please sign in again.');
@@ -796,7 +872,7 @@ function applySession(user) {
   currentUser = user;
   const isGuest = user.role === 'guest';
   $('userLabel').textContent = user.displayName || user.id;
-  $('roleLabel').textContent = user.role === 'admin' ? 'Administrator' : (isGuest ? 'Read-only view' : 'Branch user');
+  $('roleLabel').textContent = user.role === 'admin' ? 'Administrator' : (isGuest ? 'User view' : 'Branch user');
   document.querySelectorAll('.admin-only').forEach(el => {
     el.style.display = user.role === 'admin' ? '' : 'none';
   });
@@ -924,6 +1000,7 @@ async function handleLogin(e) {
 
 async function logout() {
   toggleSide(false);
+  await cacheDelete('ledger_auth');
   await fetchWithTimeout(`${API_BASE}/auth/logout`, { method: 'POST' }, 5000).catch(() => {});
   currentUser = null;
   resetClientState();
@@ -940,7 +1017,6 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleSide(f
 
 function switchView(view) {
   if (['upload', 'requests', 'users'].includes(view) && currentUser?.role !== 'admin') view = 'dashboard';
-  if (view === 'bank' && currentUser?.role === 'guest') view = 'dashboard';
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + view));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === view));
   $('pageTitle').textContent = {
@@ -1212,12 +1288,37 @@ function exportCSV() {
 // ============================================================
 // 7. BANK DETAILS & APPROVAL
 // ============================================================
+let guestPartyReqCache = new Map();
+
+async function loadGuestPartyRequests(partyCode) {
+  if (!partyCode || currentUser?.role !== 'guest') return;
+  try {
+    const rows = await apiJson(`/bank-requests?partyCode=${encodeURIComponent(partyCode)}`, {}, 12000);
+    guestPartyReqCache.set(partyCode, Array.isArray(rows) ? rows : []);
+    if (activeParty === partyCode && $('view-bank').classList.contains('active')) {
+      renderBankFormState();
+    }
+  } catch { /* non-blocking */ }
+}
+
 function populateBankForm() {
+  renderBankFormState();
+  if (currentUser?.role === 'guest' && activeParty) {
+    loadGuestPartyRequests(activeParty);
+  }
+}
+
+function renderBankFormState() {
+  const isGuest = currentUser?.role === 'guest';
   const bank = activeParty ? bankOf(activeParty) : null;
-  const partyReqs = bankRequests.filter(q => q.partyCode === activeParty);
+  const partyReqs = isGuest
+    ? (guestPartyReqCache.get(activeParty) || [])
+    : bankRequests.filter(q => q.partyCode === activeParty);
   const pending = partyReqs.some(q => q.status === 'Pending');
   const latest = partyReqs[0];
 
+  $('bkRequesterWrap').hidden = !isGuest;
+  $('bkRequester').required = isGuest;
   $('bkTitle').textContent = bank ? 'Update bank details' : 'Add bank details';
   $('bkSub').textContent = !activeParty
     ? 'Select a party first.'
@@ -1291,6 +1392,9 @@ function updateBadge() {
 async function submitBank(e) {
   e.preventDefault();
   if (!activeParty) return;
+  const isGuest = currentUser?.role === 'guest';
+  const requesterName = $('bkRequester').value.trim();
+  if (isGuest && requesterName.length < 2) return alertBox('warning', 'Name required', 'Enter your name or branch name so Admin knows who submitted this request.');
   const acNo = $('bkAc').value.trim();
   const ifsc = $('bkIfsc').value.trim().toUpperCase();
   if (!/^\d{9,18}$/.test(acNo)) return alertBox('error', 'Check the account number', 'Use 9 to 18 digits, without spaces.');
@@ -1308,6 +1412,7 @@ async function submitBank(e) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         partyCode: activeParty,
+        requesterName: isGuest ? requesterName : undefined,
         holder: $('bkHolder').value.trim().toUpperCase(),
         acNo,
         ifsc,
@@ -1317,8 +1422,13 @@ async function submitBank(e) {
         proofData: pendingProof.dataUrl
       })
     }, 30000);
-    bankRequests.unshift(res.request);
-    updateBadge();
+    if (isGuest) {
+      const prev = guestPartyReqCache.get(activeParty) || [];
+      guestPartyReqCache.set(activeParty, [res.request, ...prev]);
+    } else {
+      bankRequests.unshift(res.request);
+      updateBadge();
+    }
     populateBankForm();
     renderLedger();
     toast('success', 'Request & proof submitted for admin approval');
