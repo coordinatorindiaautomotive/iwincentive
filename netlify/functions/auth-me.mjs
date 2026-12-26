@@ -11,6 +11,16 @@ export default async function handler(req) {
       return apiError('Not authenticated.', 401);
     }
 
+    if (session.role === 'guest') {
+      return json({
+        user: {
+          id: 'USER',
+          role: 'guest',
+          displayName: 'User (Read-only)'
+        }
+      });
+    }
+
     const rows = await sbRest(
       `app_users?user_id=eq.${encodeURIComponent(session.uid)}&select=user_id,role,display_name,is_active&limit=1`
     );

@@ -7,6 +7,23 @@ export default async function handler(req) {
 
   try {
     const body = await readJson(req);
+
+    // Direct read-only User view (no password; account numbers masked server-side)
+    if (body.mode === 'guest') {
+      const token = createSessionToken({ uid: 'USER', role: 'guest' });
+      return json(
+        {
+          user: {
+            id: 'USER',
+            role: 'guest',
+            displayName: 'User (Read-only)'
+          }
+        },
+        200,
+        { 'Set-Cookie': makeSessionCookie(token, req) }
+      );
+    }
+
     const userId = String(body.userId || '').trim().toUpperCase();
     const password = String(body.password || '');
 

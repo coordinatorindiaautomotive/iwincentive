@@ -1,0 +1,25 @@
+name: Supabase Auto Keep-Alive
+
+on:
+  schedule:
+    # Redundant daily backup ping at 07:00 UTC (12:30 PM IST)
+    # Netlify's scheduled-keepalive runs at 06:00 UTC daily.
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping portal keep-alive endpoint
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          if [ -z "$SITE_URL" ]; then
+            echo "SITE_URL repository variable is not set. Relying on Netlify scheduled-keepalive (daily 06:00 UTC)."
+            exit 0
+          fi
+          URL="${SITE_URL%/}/api/keepalive"
+          echo "Pinging $URL"
+          curl --fail --silent --show-error --retry 3 --retry-delay 5 --max-time 20 "$URL"
+          echo ""

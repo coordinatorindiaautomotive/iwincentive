@@ -1,4 +1,4 @@
-import { requireAuth } from './_lib/auth.mjs';
+import { maskAcNo, requireAuth } from './_lib/auth.mjs';
 import { apiError, handleRouteError, json, readJson } from './_lib/http.mjs';
 import { sbRest, sbSelectAll, sbSelectPage } from './_lib/supabase.mjs';
 import { fromDbLedgerRow, toDbLedgerRow, toNum } from './_lib/validation.mjs';
@@ -8,8 +8,15 @@ const UPSERT_CHUNK = 500;
 export default async function handler(req) {
   try {
     if (req.method === 'GET') {
-      const auth = requireAuth(req);
+      const auth = requireAuth(req, { allowGuest: true });
       if (auth.response) return auth.response;
+
+      const isGuest = auth.user.role === 'guest';
+      const formatRow = r => {
+        const row = fromDbLedgerRow(r);
+        if (isGuest) row.acNo = maskAcNo(row.acNo);
+        return row;
+      };
 
       const url = new URL(req.url);
       const query = 'select=month,month_key,party_code,party_name,sale_value,slab,disc_amt,incentive,transfer_amt,status,paid_date,holder_name,ac_no,ifsc&order=month_key.asc,party_code.asc';
@@ -19,14 +26,14 @@ export default async function handler(req) {
         const limit = Math.max(1, Math.min(5000, parseInt(url.searchParams.get('limit') || '5000', 10) || 5000));
         const page = await sbSelectPage('ledger_rows', query, offset, limit);
         return json({
-          rows: page.rows.map(fromDbLedgerRow),
+          rows: page.rows.map(formatRow),
           nextOffset: page.nextOffset,
           hasMore: page.hasMore
         });
       }
 
       const dbRows = await sbSelectAll('ledger_rows', query);
-      return json(dbRows.map(fromDbLedgerRow));
+      return json(dbRows.map(formatRow));
     }
 
     if (req.method === 'POST') {

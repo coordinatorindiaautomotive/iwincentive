@@ -35,9 +35,10 @@ function sign(payloadB64, secret) {
 export function createSessionToken({ uid, role }) {
   const { authSecret, sessionTtlSeconds } = getConfig();
   const now = Math.floor(Date.now() / 1000);
+  const safeRole = ['admin', 'branch', 'guest'].includes(role) ? role : 'branch';
   const payload = {
     uid: String(uid).toUpperCase(),
-    role: role === 'admin' ? 'admin' : 'branch',
+    role: safeRole,
     iat: now,
     exp: now + sessionTtlSeconds
   };
@@ -64,7 +65,7 @@ export function verifySessionToken(token) {
     const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
     const now = Math.floor(Date.now() / 1000);
     if (!payload?.uid || !payload?.role || !payload?.exp || payload.exp < now) return null;
-    if (!['admin', 'branch'].includes(payload.role)) return null;
+    if (!['admin', 'branch', 'guest'].includes(payload.role)) return null;
     return { uid: String(payload.uid), role: payload.role, exp: payload.exp };
   } catch {
     return null;
@@ -104,13 +105,23 @@ export function makeClearSessionCookie(req) {
   return `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
 }
 
-export function requireAuth(req, { adminOnly = false } = {}) {
+export function maskAcNo(ac) {
+  const s = String(ac ?? '').trim();
+  if (!s || s === '-') return '-';
+  if (s.length <= 4) return '••••';
+  return '••••' + s.slice(-4);
+}
+
+export function requireAuth(req, { adminOnly = false, allowGuest = false } = {}) {
   const session = getSession(req);
   if (!session) {
     return { response: apiError('Please sign in to continue.', 401) };
   }
   if (adminOnly && session.role !== 'admin') {
     return { response: apiError('Administrator access required.', 403) };
+  }
+  if (!allowGuest && session.role === 'guest') {
+    return { response: apiError('Sign in with an authorised account to perform this action.', 403) };
   }
   return { user: session };
 }
