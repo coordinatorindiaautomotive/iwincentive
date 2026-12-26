@@ -39,7 +39,11 @@ export function handleRouteError(err) {
   }
   console.error('[api error]', err);
   const msg = String(err?.message || '');
-  if (msg.startsWith('Missing required environment variable:') || msg.startsWith('AUTH_SECRET')) {
+  if (
+    msg.startsWith('Missing required environment variable:') ||
+    msg.startsWith('AUTH_SECRET') ||
+    msg.startsWith('SUPABASE_SERVICE_ROLE_KEY')
+  ) {
     return apiError(msg, 500);
   }
   return apiError('Server error. Please check Netlify function logs.', 500);
