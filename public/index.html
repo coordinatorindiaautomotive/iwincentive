@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Incentive Master | Dealer Payout Portal</title>
+<title>Independent Workshop Incentive Portal</title>
 <meta name="theme-color" content="#004C8F" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -182,13 +182,13 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
 </head>
 <body>
 
-<div id="bootMask" class="boot-mask"><div class="d-flex align-items-center gap-2"><span class="spinner-border spinner-border-sm"></span><span>Loading Incentive Master...</span></div></div>
+<div id="bootMask" class="boot-mask"><div class="d-flex align-items-center gap-2"><span class="spinner-border spinner-border-sm"></span><span>Loading Independent Workshop Incentive Portal...</span></div></div>
 
 <div id="loginScreen" class="login" style="display:none">
-  <div class="login-top"><div class="brand"><span class="brand-box"></span><span>Incentive Master</span></div></div>
+  <div class="login-top"><div class="brand"><span class="brand-box"></span><span>Independent Workshop Incentive Portal</span></div></div>
   <div class="login-main">
     <section class="login-intro">
-      <h1>Dealer incentive and<br>bank payout portal</h1>
+      <h1>Independent Workshop<br>Incentive Portal</h1>
       <ul>
         <li><i class="bi bi-journal-text"></i><div><strong>Party ledger</strong><span class="muted">Month-wise sales, incentive and transfer status</span></div></li>
         <li><i class="bi bi-bank"></i><div><strong>Bank details</strong><span class="muted">Changes need a cheque or passbook copy and admin approval</span></div></li>
@@ -235,7 +235,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
 
 <div id="appShell" class="app">
   <aside class="side" id="side">
-    <div class="side-brand"><div class="brand"><span class="brand-box"></span><span>Incentive Master</span></div></div>
+    <div class="side-brand"><div class="brand"><span class="brand-box"></span><span>IW Incentive Portal</span></div></div>
     <nav aria-label="Main">
       <button class="tab active" data-view="dashboard" onclick="switchView('dashboard')"><i class="bi bi-journal-text"></i>Ledger</button>
       <button class="tab" data-view="bank" onclick="switchView('bank')"><i class="bi bi-bank"></i>Bank details</button>
@@ -559,6 +559,7 @@ let payoutRows = [];
 let pendingProof = null;
 let activeParty = '';
 let selectedYears = null;
+let yearFilterInitialized = false;
 let selectedMonths = null;
 let statusFilter = 'all';
 let reqFilter = 'all';
@@ -672,8 +673,17 @@ function normaliseRow(r) {
 // ============================================================
 // 3. SERVER SYNC
 // ============================================================
+function defaultYearSet() {
+  const years = allYears();
+  if (!years.length) return null;
+  const cur = String(new Date().getFullYear());
+  return new Set([years.includes(cur) ? cur : years[years.length - 1]]);
+}
 function refreshAll() {
-  selectedYears = null;
+  if (!yearFilterInitialized && allMonths.length) {
+    selectedYears = defaultYearSet();
+    yearFilterInitialized = true;
+  }
   selectedMonths = null;
   rebuildIndex();
   populateFilters();
@@ -1055,7 +1065,7 @@ const availableMonths = () => allMonths.filter(m => !selectedYears || selectedYe
 function renderCheckMenu(menuId, btnId, label, values, selected, onChange) {
   const menu = $(menuId);
   const paint = sel => {
-    $(btnId).textContent = `${label}: ${!sel ? 'All' : sel.size === 0 ? 'None' : sel.size}`;
+    $(btnId).textContent = `${label}: ${!sel ? 'All' : sel.size === 0 ? 'None' : sel.size === 1 ? [...sel][0] : sel.size}`;
     menu.querySelectorAll('input').forEach(i => { i.checked = !sel || sel.has(i.value); });
   };
   menu.innerHTML = `<div class="d-flex justify-content-between mb-1"><button type="button" class="btn btn-link btn-sm p-0" data-all>Select all</button><button type="button" class="btn btn-link btn-sm p-0" data-none>Clear</button></div>` +
@@ -2033,6 +2043,7 @@ async function initWorkspace() {
     dropzonesBound = true;
   }
   selectedYears = selectedMonths = null;
+  yearFilterInitialized = false;
   statusFilter = 'all';
   switchView('dashboard');
   renderLedger();
