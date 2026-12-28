@@ -106,10 +106,19 @@ main.wrap{padding-top:18px;padding-bottom:48px}
 .suggest button{display:flex;gap:12px;width:100%;border:0;background:#fff;text-align:left;padding:8px 12px}
 .suggest button:hover,.suggest button.hi{background:var(--blue-tint)}
 .suggest .code{color:var(--blue);font-weight:700}
-.account-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
-.details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;padding:12px 18px;gap:12px;background:#FAFBFC}
-.details dt{font-size:13px;font-weight:500;color:var(--ink-3)}
-.details dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.account-card{border-radius:10px;border:1px solid #CFDDF0;overflow:hidden;box-shadow:0 6px 20px rgba(0,56,112,.08);position:relative}
+.account-card::before{content:"";display:block;height:4px;background:linear-gradient(90deg,#0A6AB8,#0B7285 52%,#1C8049)}
+.account-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:16px 20px;border-bottom:1px solid #DCE7F5;background:linear-gradient(120deg,#E8F2FF 0%,#F3F8FF 52%,#FFFFFF 100%)}
+.account-top h1{color:#00386B;font-weight:800;letter-spacing:-.01em;margin:0 0 4px}
+.account-top #pCode{display:inline-block;padding:2px 9px;border-radius:999px;background:rgba(0,76,143,.09);color:#004C8F;font-size:12.5px;font-weight:700}
+.details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;padding:14px 20px;gap:12px;background:linear-gradient(100deg,#F7FAFF 0%,#F2F7FC 50%,#F4FAF7 100%)}
+.details>div{padding:10px 14px;border-radius:8px;border:1px solid #E1EAF5;box-shadow:0 1px 4px rgba(0,40,80,.04)}
+.details>div:nth-child(1){background:linear-gradient(135deg,#FFFFFF 0%,#EEF4FF 100%);border-color:#D7E4F8}
+.details>div:nth-child(2){background:linear-gradient(135deg,#FFFFFF 0%,#EAF7FB 100%);border-color:#CFE7EE}
+.details>div:nth-child(3){background:linear-gradient(135deg,#FFFFFF 0%,#F3F0FF 100%);border-color:#DED8F4}
+.details>div:nth-child(4){background:linear-gradient(135deg,#FFFFFF 0%,#ECF9F2 100%);border-color:#CBE9D8}
+.details dt{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#51657A;margin-bottom:3px}
+.details dd{margin:0;font-weight:700;font-size:14.5px;color:#0F2740;overflow-wrap:anywhere}
 .eye{border:0;background:none;color:var(--blue);padding:0 0 0 8px}
 .note-strip{padding:8px 18px;font-size:13.5px;border-top:1px solid var(--line);background:#FDECEC;color:var(--red-dark)}
 .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
@@ -271,7 +280,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
     </div>
 
     <section id="view-dashboard" class="view active">
-      <div class="card-x">
+      <div class="card-x account-card">
         <div class="account-top">
           <div><h1 id="pName">-</h1><div class="muted num" id="pCode">-</div></div>
           <div class="d-flex align-items-center gap-2 flex-wrap">
