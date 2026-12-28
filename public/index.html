@@ -44,8 +44,6 @@ h1{font-size:22px} h2{font-size:17px}
 
 /* ---------- Brand ---------- */
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
-.brand-box{width:30px;height:30px;background:var(--red);display:grid;place-items:center;flex:none}
-.brand-box::after{content:'';width:12px;height:12px;background:var(--blue);border:3px solid #fff;box-sizing:content-box}
 
 /* ---------- Boot loader ---------- */
 .boot-mask{position:fixed;inset:0;display:grid;place-items:center;background:var(--page);z-index:2000;color:var(--blue-dark);font-weight:600}
@@ -194,7 +192,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
 <div id="bootMask" class="boot-mask"><div class="d-flex align-items-center gap-2"><span class="spinner-border spinner-border-sm"></span><span>Loading Independent Workshop Incentive Portal...</span></div></div>
 
 <div id="loginScreen" class="login" style="display:none">
-  <div class="login-top"><div class="brand"><span class="brand-box"></span><span>Independent Workshop Incentive Portal</span></div></div>
+  <div class="login-top"><div class="brand"><span>Independent Workshop Incentive Portal</span></div></div>
   <div class="login-main">
     <section class="login-intro">
       <h1>Independent Workshop<br>Incentive Portal</h1>
@@ -244,7 +242,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
 
 <div id="appShell" class="app">
   <aside class="side" id="side">
-    <div class="side-brand"><div class="brand"><span class="brand-box"></span><span>IW Incentive Portal</span></div></div>
+    <div class="side-brand"><div class="brand"><span>IW Incentive Portal</span></div></div>
     <nav aria-label="Main">
       <button class="tab active" data-view="dashboard" onclick="switchView('dashboard')"><i class="bi bi-journal-text"></i>Ledger</button>
       <button class="tab" data-view="bank" onclick="switchView('bank')"><i class="bi bi-bank"></i>Bank details</button>
