@@ -1124,7 +1124,7 @@ function filteredRows() {
 function statusPill(r) {
   const st = String(r.status || '-').trim();
   if (isPaid(r)) return '<span class="pill ok">Paid</span>';
-  if (/fail|reject|return/i.test(st)) return `<span class="pill bad">${esc(st)}</span>`;
+  if (/revers|fail|reject|return|invalid|not found/i.test(st)) return `<span class="pill bad">${esc(st)}</span>`;
   if (toNum(r.incentive) > 0) return `<span class="pill wait">${hasVal(st) ? esc(st) : 'Pending'}</span>`;
   return '<span class="pill nil">No incentive</span>';
 }
@@ -1178,8 +1178,13 @@ function renderLedger() {
   const t = { sale: 0, disc: 0, inc: 0, trans: 0, pend: 0, count: 0 };
   for (const r of rows) {
     const inc = toNum(r.incentive), tr = toNum(r.transferAmt);
-    t.sale += toNum(r.saleValue); t.disc += toNum(r.discAmt); t.inc += inc; t.trans += tr;
-    if (inc > 0 && !isPaid(r)) { t.pend += Math.max(0, inc - tr); t.count++; }
+    t.sale += toNum(r.saleValue); t.disc += toNum(r.discAmt); t.inc += inc;
+    if (isPaid(r)) {
+      t.trans += tr;
+    } else if (inc > 0) {
+      t.pend += inc;
+      t.count++;
+    }
   }
   $('kSale').textContent = formatINR(t.sale);
   $('kSaleNote').textContent = `${rows.length} month${rows.length === 1 ? '' : 's'}`;
@@ -1199,7 +1204,7 @@ function renderLedger() {
     <tr>
       <td class="muted num">${i + 1}</td><td><strong>${esc(r.month)}</strong></td><td class="num">${esc(r.partyCode)}</td><td>${esc(r.partyName)}</td>
       <td class="r num">${formatINR(r.saleValue)}</td><td class="r num">${toNum(r.slab).toFixed(2)}</td><td class="r num">${formatINR(r.discAmt)}</td>
-      <td class="r num"><strong>${formatINR(r.incentive)}</strong></td><td class="r num">${formatINR(r.transferAmt)}</td>
+      <td class="r num"><strong>${formatINR(r.incentive)}</strong></td><td class="r num">${!isPaid(r) && toNum(r.transferAmt) > 0 ? `<span class="muted text-decoration-line-through" title="Not counted as paid (${esc(r.status)})">${formatINR(r.transferAmt)}</span>` : formatINR(r.transferAmt)}</td>
       <td>${statusPill(r)}</td><td class="num">${esc(r.date || '-')}</td><td>${esc(r.name || '-')}</td><td class="num">${esc(maskNo(r.acNo))}</td><td class="num">${esc(r.ifsc || '-')}</td>
     </tr>`).join('');
   $('ledgerFoot').innerHTML = `<tr><td colspan="4" class="r">Total</td><td class="r num">${formatINR(t.sale)}</td><td></td><td class="r num">${formatINR(t.disc)}</td><td class="r num">${formatINR(t.inc)}</td><td class="r num">${formatINR(t.trans)}</td><td colspan="5"></td></tr>`;
