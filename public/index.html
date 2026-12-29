@@ -348,6 +348,8 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
               <div class="col-md-6"><label class="form-label" for="bkIfsc">IFSC code</label>
                 <div class="input-group"><input id="bkIfsc" class="form-control text-uppercase" maxlength="11" placeholder="HDFC0000054" oninput="document.getElementById('bkBranch').value=''" required /><button type="button" class="btn btn-line" onclick="verifyIFSC()">Verify</button></div></div>
               <div class="col-md-6"><label class="form-label" for="bkBranch">Bank and branch</label><input id="bkBranch" class="form-control" placeholder="Shown after you verify" readonly /></div>
+              <div class="col-md-6"><label class="form-label" for="bkPan">PAN card number</label><input id="bkPan" class="form-control text-uppercase num" maxlength="10" placeholder="ABCDE1234F" autocomplete="off" required /></div>
+              <div class="col-md-6"><label class="form-label" for="bkMobile">Mobile number</label><input id="bkMobile" class="form-control num" inputmode="numeric" maxlength="10" placeholder="9876543210" autocomplete="off" required /></div>
               <div class="col-12">
                 <label class="form-label" for="bkProof">Cancelled cheque or passbook copy</label>
                 <input type="file" id="bkProof" class="form-control" accept=".jpg,.jpeg,.png,.pdf" onchange="handleProof(this)" required />
@@ -366,7 +368,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
         <div class="card-head"><h2>Request history for this party</h2></div>
         <div class="table-wrap">
           <table class="grid">
-            <thead><tr><th>Date</th><th>Type</th><th>Account holder</th><th>Account no</th><th>IFSC</th><th>Status</th><th>Note</th></tr></thead>
+            <thead><tr><th>Date</th><th>Type</th><th>Account holder</th><th>Account no</th><th>IFSC</th><th>PAN</th><th>Mobile</th><th>Status</th><th>Note</th></tr></thead>
             <tbody id="bkHistBody"></tbody>
           </table>
         </div>
@@ -466,7 +468,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
             <button data-rq="Rejected" onclick="setReqFilter('Rejected')">Rejected</button>
           </div>
         </div>
-        <div class="table-wrap"><table class="grid"><thead><tr><th>Date</th><th>Type</th><th>Party code</th><th>Requested by</th><th>Account holder</th><th>Account no</th><th>IFSC</th><th>Status</th><th>Action</th></tr></thead><tbody id="reqBody"></tbody></table></div>
+        <div class="table-wrap"><table class="grid"><thead><tr><th>Date</th><th>Type</th><th>Party code</th><th>Requested by</th><th>Account holder</th><th>Account no</th><th>IFSC</th><th>PAN</th><th>Mobile</th><th>Status</th><th>Action</th></tr></thead><tbody id="reqBody"></tbody></table></div>
       </div>
     </section>
 
@@ -525,6 +527,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
         <dl class="details mb-3" style="grid-template-columns:1fr 1fr">
           <div><dt>Party code</dt><dd id="pvCode"></dd></div><div><dt>Account holder</dt><dd id="pvHolder"></dd></div>
           <div><dt>Account number</dt><dd class="num" id="pvAc"></dd></div><div><dt>IFSC</dt><dd class="num" id="pvIfsc"></dd></div>
+          <div><dt>PAN card</dt><dd class="num" id="pvPan"></dd></div><div><dt>Mobile</dt><dd class="num" id="pvMobile"></dd></div>
         </dl>
         <div class="border p-2 text-center" id="pvDoc" style="min-height:200px"></div>
         <div class="mt-3" id="pvNoteRead" hidden></div>
@@ -552,6 +555,8 @@ const REQUEST_TIMEOUT_MS = 20000;
 const MAX_RENDER_ROWS = 500;
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+const MOBILE_RE = /^[6-9]\d{9}$/;
 
 let currentUser = null;
 let ledgerVersion = '';
@@ -1291,6 +1296,8 @@ function renderBankFormState() {
   $('bkHolder').value = bank && hasVal(bank.name) ? bank.name : '';
   $('bkAc').value = $('bkAc2').value = $('bkBranch').value = '';
   $('bkIfsc').value = bank?.ifsc || '';
+  $('bkPan').value = bank?.panNo || '';
+  $('bkMobile').value = bank?.mobileNo || '';
   $('bkPending').hidden = !pending;
   $('bkSubmit').disabled = pending || !activeParty;
   $('bkSubmit').textContent = 'Submit for approval';
@@ -1310,6 +1317,8 @@ function renderBankFormState() {
       <td>${esc(r.holder)}</td>
       <td class="num">${esc(r.acNo)}</td>
       <td class="num">${esc(r.ifsc)}</td>
+      <td class="num">${esc(r.panNo || '-')}</td>
+      <td class="num">${esc(r.mobileNo || '-')}</td>
       <td><span class="pill ${r.status === 'Approved' ? 'ok' : r.status === 'Rejected' ? 'bad' : 'wait'}">${esc(r.status)}</span></td>
       <td class="wrap-cell">${esc(r.reviewNote || '-')}</td>
     </tr>`).join('');
@@ -1359,9 +1368,13 @@ async function submitBank(e) {
   if (isGuest && requesterName.length < 2) return alertBox('warning', 'Name required', 'Enter your name or branch name so Admin knows who submitted this request.');
   const acNo = $('bkAc').value.trim();
   const ifsc = $('bkIfsc').value.trim().toUpperCase();
+  const panNo = $('bkPan').value.replace(/\s+/g, '').toUpperCase();
+  const mobileNo = $('bkMobile').value.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
   if (!/^\d{9,18}$/.test(acNo)) return alertBox('error', 'Check the account number', 'Use 9 to 18 digits, without spaces.');
   if (acNo !== $('bkAc2').value.trim()) return alertBox('error', 'Account numbers differ', 'Type the same number in both boxes.');
   if (!IFSC_RE.test(ifsc)) return alertBox('error', 'Check the IFSC', 'It has 4 letters, then 0, then 6 letters or digits.');
+  if (!PAN_RE.test(panNo)) return alertBox('error', 'Check the PAN card', 'Enter a valid 10-character PAN (e.g. ABCDE1234F).');
+  if (!MOBILE_RE.test(mobileNo)) return alertBox('error', 'Check the mobile number', 'Enter a valid 10-digit Indian mobile number.');
   if ($('bkBranch').value === 'IFSC not found') return alertBox('error', 'IFSC not found', 'Check the code on the cheque.');
   if (!pendingProof) return alertBox('warning', 'Proof needed', 'Attach a cancelled cheque or passbook copy.');
 
@@ -1378,6 +1391,8 @@ async function submitBank(e) {
         holder: $('bkHolder').value.trim().toUpperCase(),
         acNo,
         ifsc,
+        panNo,
+        mobileNo,
         branchInfo: $('bkBranch').value.trim(),
         proofName: pendingProof.name,
         proofType: pendingProof.type,
@@ -1418,9 +1433,11 @@ function renderRequests() {
       <td>${esc(r.holder)}</td>
       <td class="num">${esc(r.acNo)}</td>
       <td class="num">${esc(r.ifsc)}</td>
+      <td class="num">${esc(r.panNo || '-')}</td>
+      <td class="num">${esc(r.mobileNo || '-')}</td>
       <td><span class="pill ${r.status === 'Approved' ? 'ok' : r.status === 'Rejected' ? 'bad' : 'wait'}">${esc(r.status)}</span></td>
       <td><button class="btn btn-sm py-0 ${r.status === 'Pending' ? 'btn-blue' : 'btn-line'}" onclick="openProof(${Number(r.id)})">${r.status === 'Pending' ? 'Review' : 'View'}</button></td>
-    </tr>`).join('') : '<tr><td colspan="9" class="empty">No bank requests.</td></tr>';
+    </tr>`).join('') : '<tr><td colspan="11" class="empty">No bank requests.</td></tr>';
 }
 
 function cleanupProofBlob() {
@@ -1440,6 +1457,8 @@ async function openProof(id) {
   $('pvHolder').textContent = req.holder;
   $('pvAc').textContent = req.acNo;
   $('pvIfsc').textContent = req.ifsc + (req.branchInfo ? ` (${req.branchInfo})` : '');
+  $('pvPan').textContent = req.panNo || '-';
+  $('pvMobile').textContent = req.mobileNo || '-';
 
   const open = req.status === 'Pending';
   $('pvFooter').style.display = open ? '' : 'none';
@@ -1534,10 +1553,10 @@ const UPLOAD_TEMPLATES = {
   bank: {
     filename: 'bank_details_upload_template',
     sheet: 'Data',
-    headers: ['Party Code', 'Name in Account', 'Account Number', 'IFSC Code', 'Branch Info'],
-    sample: ['WRJ0100001', 'SAMPLE ACCOUNT HOLDER', '123456789012', 'SBIN0001234', 'Main Branch Jaipur'],
-    textCols: [0, 2, 3],
-    widths: [14, 26, 18, 14, 22]
+    headers: ['Party Code', 'Name in Account', 'Account Number', 'IFSC Code', 'PAN Number', 'Mobile Number', 'Branch Info'],
+    sample: ['WRJ0100001', 'SAMPLE ACCOUNT HOLDER', '123456789012', 'SBIN0001234', 'ABCDE1234F', '9876543210', 'Main Branch Jaipur'],
+    textCols: [0, 2, 3, 4, 5],
+    widths: [14, 26, 18, 14, 14, 15, 22]
   }
 };
 
@@ -1549,7 +1568,7 @@ function exportAllBankDetails(format = 'xlsx') {
     return toast('info', 'No bank details available to download');
   }
   const partyNameMap = new Map(partyList.map(p => [p.code, p.name]));
-  const headers = ['Party Code', 'Party Name', 'Name in Account', 'Account Number', 'IFSC Code', 'Branch Info', 'Updated At'];
+  const headers = ['Party Code', 'Party Name', 'Name in Account', 'Account Number', 'IFSC Code', 'PAN Number', 'Mobile Number', 'Branch Info', 'Updated At'];
   const rows = [...bankAccounts.values()]
     .sort((a, b) => String(a.partyCode).localeCompare(String(b.partyCode)))
     .map(b => [
@@ -1558,6 +1577,8 @@ function exportAllBankDetails(format = 'xlsx') {
       b.name || '',
       String(b.acNo || ''),
       b.ifsc || '',
+      b.panNo || '',
+      b.mobileNo || '',
       b.branchInfo || '',
       fmtDateTime(b.updatedAt)
     ]);
@@ -1567,14 +1588,14 @@ function exportAllBankDetails(format = 'xlsx') {
   if (format === 'xlsx' && window.XLSX) {
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-    // Keep Party Code, Account Number, and IFSC formatted strictly as text
+    // Keep Party Code, Account Number, IFSC, PAN, and Mobile formatted strictly as text
     for (let r = 1; r <= rows.length; r++) {
-      for (const c of [0, 3, 4]) {
+      for (const c of [0, 3, 4, 5, 6]) {
         const ref = XLSX.utils.encode_cell({ r, c });
         if (ws[ref]) { ws[ref].t = 's'; ws[ref].z = '@'; }
       }
     }
-    ws['!cols'] = [14, 28, 28, 20, 14, 24, 20].map(wch => ({ wch }));
+    ws['!cols'] = [14, 28, 28, 20, 14, 14, 15, 24, 20].map(wch => ({ wch }));
     XLSX.utils.book_append_sheet(wb, ws, 'BankDetails');
     XLSX.writeFile(wb, `${baseName}.xlsx`);
     toast('success', `Downloaded ${rows.length.toLocaleString('en-IN')} bank accounts (.xlsx)`);
@@ -1784,6 +1805,8 @@ function parseBankSheet(file) {
       const name = cleanWs(pick(o, 'name in account', 'account holder name', 'holder name', 'holder_name', 'name'));
       const acNo = acText(pick(o, 'account number', 'account no', 'ac no', 'ac_no', 'account'));
       const ifsc = cleanNoWs(pick(o, 'ifsc code', 'ifsc')).toUpperCase();
+      const panNo = cleanNoWs(pick(o, 'pan number', 'pan card', 'pan no', 'pan_no', 'pan')).toUpperCase();
+      const mobileNo = String(pick(o, 'mobile number', 'mobile no', 'mobile_no', 'mobile', 'phone')).replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
       const branchInfo = cleanWs(pick(o, 'branch info', 'branch_info', 'bank and branch', 'branch'));
 
       const reasons = [];
@@ -1798,7 +1821,7 @@ function parseBankSheet(file) {
         skipped.push(`${partyCode || '(blank)'}: ${reasons.join(', ')}`);
         continue;
       }
-      dedup.set(partyCode, { partyCode, name, acNo, ifsc, branchInfo });
+      dedup.set(partyCode, { partyCode, name, acNo, ifsc, panNo, mobileNo, branchInfo });
     }
     const validRows = [...dedup.values()];
     if (!validRows.length) return alertBox('error', 'No valid bank rows', 'Check that columns Party Code, Name in Account, Account Number, and IFSC Code are present.');

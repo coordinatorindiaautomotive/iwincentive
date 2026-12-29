@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS public.bank_accounts (
   holder_name TEXT NOT NULL,
   ac_no TEXT NOT NULL,
   ifsc TEXT NOT NULL,
+  pan_no TEXT NOT NULL DEFAULT '',
+  mobile_no TEXT NOT NULL DEFAULT '',
   branch_info TEXT NOT NULL DEFAULT '',
   updated_by TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -71,6 +73,8 @@ CREATE TABLE IF NOT EXISTS public.bank_requests (
   holder_name TEXT NOT NULL,
   ac_no TEXT NOT NULL,
   ifsc TEXT NOT NULL,
+  pan_no TEXT NOT NULL DEFAULT '',
+  mobile_no TEXT NOT NULL DEFAULT '',
   branch_info TEXT NOT NULL DEFAULT '',
   proof_name TEXT NOT NULL DEFAULT '',
   proof_type TEXT NOT NULL DEFAULT '',

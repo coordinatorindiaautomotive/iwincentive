@@ -1,7 +1,7 @@
 import { requireAuth } from './_lib/auth.mjs';
 import { apiError, handleRouteError, json, readJson } from './_lib/http.mjs';
 import { sbRest, sbSelectAll } from './_lib/supabase.mjs';
-import { AC_RE, IFSC_RE } from './_lib/validation.mjs';
+import { AC_RE, IFSC_RE, MOBILE_RE, PAN_RE, normalizeMobile, normalizePan } from './_lib/validation.mjs';
 
 const UPSERT_CHUNK = 500;
 const cleanText = v => String(v ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
@@ -15,7 +15,7 @@ export default async function handler(req) {
 
       const rows = await sbSelectAll(
         'bank_accounts',
-        'select=party_code,holder_name,ac_no,ifsc,branch_info,updated_at&order=party_code.asc'
+        'select=party_code,holder_name,ac_no,ifsc,pan_no,mobile_no,branch_info,updated_at&order=party_code.asc'
       );
 
       return json(
@@ -24,6 +24,8 @@ export default async function handler(req) {
           name: r.holder_name,
           acNo: r.ac_no,
           ifsc: r.ifsc,
+          panNo: r.pan_no || '',
+          mobileNo: r.mobile_no || '',
           branchInfo: r.branch_info || '',
           updatedAt: r.updated_at
         }))
@@ -49,6 +51,8 @@ export default async function handler(req) {
         const holder = cleanText(r.name ?? r.holder_name ?? r.holderName);
         const rawAc = cleanNoWs(r.acNo ?? r.ac_no);
         const ifsc = cleanNoWs(r.ifsc).toUpperCase();
+        const panNo = normalizePan(r.panNo ?? r.pan_no);
+        const mobileNo = normalizeMobile(r.mobileNo ?? r.mobile_no);
         const branchInfo = cleanText(r.branchInfo ?? r.branch_info);
 
         const reasons = [];
@@ -69,6 +73,8 @@ export default async function handler(req) {
           holder_name: holder,
           ac_no: rawAc,
           ifsc,
+          pan_no: PAN_RE.test(panNo) ? panNo : '',
+          mobile_no: MOBILE_RE.test(mobileNo) ? mobileNo : '',
           branch_info: branchInfo,
           updated_by: auth.user.uid
         });

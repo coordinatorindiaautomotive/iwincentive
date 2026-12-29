@@ -6,8 +6,12 @@ import { sbRest, sbSelectAll, sbStorageDelete, sbStorageUpload } from './_lib/su
 import {
   AC_RE,
   IFSC_RE,
+  MOBILE_RE,
+  PAN_RE,
   detectProofMime,
   isPaidStatus,
+  normalizeMobile,
+  normalizePan,
   safeFileName,
   safePartySegment
 } from './_lib/validation.mjs';
@@ -21,6 +25,8 @@ function mapRequestRow(r, { maskAccount = false } = {}) {
     holder: r.holder_name,
     acNo: maskAccount ? maskAcNo(r.ac_no) : r.ac_no,
     ifsc: r.ifsc,
+    panNo: r.pan_no || '',
+    mobileNo: r.mobile_no || '',
     branchInfo: r.branch_info || '',
     proofName: maskAccount ? '' : (r.proof_name || ''),
     proofType: maskAccount ? '' : (r.proof_type || ''),
@@ -45,14 +51,14 @@ export default async function handler(req) {
         const partyCode = String(url.searchParams.get('partyCode') || '').trim().toUpperCase();
         if (!partyCode) return json([]);
         const rows = await sbRest(
-          `bank_requests?party_code=eq.${encodeURIComponent(partyCode)}&select=id,type,party_code,requested_by,holder_name,ac_no,ifsc,branch_info,status,review_note,reviewed_by,reviewed_at,created_at&order=created_at.desc&limit=20`
+          `bank_requests?party_code=eq.${encodeURIComponent(partyCode)}&select=id,type,party_code,requested_by,holder_name,ac_no,ifsc,pan_no,mobile_no,branch_info,status,review_note,reviewed_by,reviewed_at,created_at&order=created_at.desc&limit=20`
         );
         return json((Array.isArray(rows) ? rows : []).map(r => mapRequestRow(r, { maskAccount: true })));
       }
 
       const rows = await sbSelectAll(
         'bank_requests',
-        'select=id,type,party_code,requested_by,holder_name,ac_no,ifsc,branch_info,proof_name,proof_type,proof_size,proof_path,status,review_note,reviewed_by,reviewed_at,created_at&order=created_at.desc'
+        'select=id,type,party_code,requested_by,holder_name,ac_no,ifsc,pan_no,mobile_no,branch_info,proof_name,proof_type,proof_size,proof_path,status,review_note,reviewed_by,reviewed_at,created_at&order=created_at.desc'
       );
       return json(rows.map(r => mapRequestRow(r)));
     }
@@ -72,6 +78,8 @@ export default async function handler(req) {
       const holder = String(body.holder || '').trim().toUpperCase();
       const acNo = String(body.acNo || '').trim();
       const ifsc = String(body.ifsc || '').trim().toUpperCase();
+      const panNo = normalizePan(body.panNo ?? body.pan_no);
+      const mobileNo = normalizeMobile(body.mobileNo ?? body.mobile_no);
       const branchInfo = String(body.branchInfo || '').trim().slice(0, 200);
       const proofName = safeFileName(body.proofName || 'proof');
       const rawProof = String(body.proofData || '');
@@ -85,6 +93,12 @@ export default async function handler(req) {
       }
       if (!IFSC_RE.test(ifsc)) {
         return apiError('Invalid IFSC code format (e.g. HDFC0000054).', 400);
+      }
+      if (!PAN_RE.test(panNo)) {
+        return apiError('Invalid PAN card number format (e.g. ABCDE1234F).', 400);
+      }
+      if (!MOBILE_RE.test(mobileNo)) {
+        return apiError('Please enter a valid 10-digit mobile number.', 400);
       }
       if (!rawProof) {
         return apiError('Please attach a cancelled cheque or passbook copy.', 400);
@@ -133,6 +147,8 @@ export default async function handler(req) {
             holder_name: holder,
             ac_no: acNo,
             ifsc,
+            pan_no: panNo,
+            mobile_no: mobileNo,
             branch_info: branchInfo,
             proof_name: proofName,
             proof_type: detected.mime,
@@ -192,6 +208,8 @@ export default async function handler(req) {
             holder_name: reqRow.holder_name,
             ac_no: reqRow.ac_no,
             ifsc: reqRow.ifsc,
+            pan_no: reqRow.pan_no || '',
+            mobile_no: reqRow.mobile_no || '',
             branch_info: reqRow.branch_info || '',
             updated_by: auth.user.uid
           },
