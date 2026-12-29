@@ -43,7 +43,12 @@ h1{font-size:22px} h2{font-size:17px}
 .input-group>.form-control,.input-group>.btn{min-height:38px}
 
 /* ---------- Brand ---------- */
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+.brand{display:flex;align-items:center;gap:14px;font-weight:700;font-size:17px;flex-wrap:wrap}
+.brand-logo{display:block;height:40px;width:auto;max-width:100%;object-fit:contain}
+.brand-sep{width:1px;height:26px;background:var(--line)}
+.side-logo-wrap{background:#fff;border-radius:6px;padding:7px 10px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,20,40,.18)}
+.side-logo-wrap img{display:block;width:100%;height:auto;max-height:48px;object-fit:contain}
+.side-portal-tag{font-size:12px;font-weight:600;color:#C4D8EE;margin-top:8px;letter-spacing:.03em;text-align:center}
 
 /* ---------- Boot loader ---------- */
 .boot-mask{position:fixed;inset:0;display:grid;place-items:center;background:var(--page);z-index:2000;color:var(--blue-dark);font-weight:600}
@@ -51,7 +56,7 @@ h1{font-size:22px} h2{font-size:17px}
 
 /* ---------- Login ---------- */
 .login{min-height:100vh;display:flex;flex-direction:column;background:var(--page)}
-.login-top{background:var(--blue);color:#fff;border-bottom:3px solid var(--red);padding:14px 32px}
+.login-top{background:#fff;color:var(--blue-dark);border-bottom:3px solid var(--red);padding:12px 32px;box-shadow:0 2px 8px rgba(0,40,80,.06)}
 .login-main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:56px;align-items:center;width:100%;max-width:1040px;margin:0 auto;padding:40px 24px}
 .login-intro h1{font-size:32px;line-height:1.2;margin-bottom:24px}
 .login-intro ul{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
@@ -68,7 +73,7 @@ h1{font-size:22px} h2{font-size:17px}
 .app{display:none;min-height:100vh}
 .app.active{display:block}
 .side{position:fixed;inset:0 auto 0 0;width:244px;display:flex;flex-direction:column;color:#fff;background:linear-gradient(180deg,#00518F 0%,#003A70 55%,#00264D 100%);z-index:1040}
-.side-brand{padding:17px 18px;border-bottom:3px solid var(--red)}
+.side-brand{padding:14px 14px 12px;border-bottom:3px solid var(--red)}
 .side nav{flex:1;overflow-y:auto;padding:12px 10px}
 .side-label{font-size:13px;color:#9DBBD8;padding:18px 12px 6px}
 .tab{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:none;color:#D5E4F2;font-weight:600;padding:10px 12px;margin-bottom:3px;border-radius:4px}
@@ -192,7 +197,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
 <div id="bootMask" class="boot-mask"><div class="d-flex align-items-center gap-2"><span class="spinner-border spinner-border-sm"></span><span>Loading Independent Workshop Incentive Portal...</span></div></div>
 
 <div id="loginScreen" class="login" style="display:none">
-  <div class="login-top"><div class="brand"><span>Independent Workshop Incentive Portal</span></div></div>
+  <div class="login-top"><div class="brand"><img src="/logo.png" alt="India Automotives — Maruti Suzuki Genuine Parts and Accessories Distributor" class="brand-logo" /><span class="brand-sep hide-xs"></span><span class="hide-xs">Independent Workshop Incentive Portal</span></div></div>
   <div class="login-main">
     <section class="login-intro">
       <h1>Independent Workshop<br>Incentive Portal</h1>
@@ -242,7 +247,10 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
 
 <div id="appShell" class="app">
   <aside class="side" id="side">
-    <div class="side-brand"><div class="brand"><span>IW Incentive Portal</span></div></div>
+    <div class="side-brand">
+      <div class="side-logo-wrap"><img src="/logo.png" alt="India Automotives" /></div>
+      <div class="side-portal-tag">IW Incentive Portal</div>
+    </div>
     <nav aria-label="Main">
       <button class="tab active" data-view="dashboard" onclick="switchView('dashboard')"><i class="bi bi-journal-text"></i>Ledger</button>
       <button class="tab" data-view="bank" onclick="switchView('bank')"><i class="bi bi-bank"></i>Bank details</button>
