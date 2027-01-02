@@ -306,7 +306,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px
       <div class="kpis">
         <div class="kpi k1"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i><div class="label">Sale value</div><div class="value num" id="kSale"></div><div class="note" id="kSaleNote"></div></div>
         <div class="kpi k2"><i class="bi bi-tag" aria-hidden="true"></i><div class="label">Discount</div><div class="value num" id="kDisc"></div><div class="note">On-bill / cash</div></div>
-        <div class="kpi k3"><i class="bi bi-award" aria-hidden="true"></i><div class="label">Incentive earned</div><div class="value num" id="kInc"></div><div class="note">Gross</div></div>
+        <div class="kpi k3"><i class="bi bi-award" aria-hidden="true"></i><div class="label">Incentive earned</div><div class="value num" id="kInc"></div><div class="note" id="kIncNote">Gross</div></div>
         <div class="kpi k4"><i class="bi bi-check2-circle" aria-hidden="true"></i><div class="label">Transferred</div><div class="value num" id="kTrans"></div><div class="note">Paid to bank</div></div>
         <div class="kpi k5"><i class="bi bi-hourglass-split" aria-hidden="true"></i><div class="label">Pending</div><div class="value num" id="kPend"></div><div class="note" id="kPendNote"></div></div>
       </div>
@@ -1172,7 +1172,8 @@ function renderLedger() {
     $('pRejectNote').hidden = true;
     ['kSale','kDisc','kInc','kTrans','kPend'].forEach(id => { $(id).textContent = formatINR(0); });
     $('kSaleNote').textContent = '0 months';
-    $('kPendNote').textContent = '0 unpaid months';
+    $('kIncNote').textContent = 'Gross';
+    $('kPendNote').textContent = 'After TDS';
     $('rowCount').textContent = '(0 rows)';
     $('ledgerBody').innerHTML = '<tr><td colspan="14" class="empty">No ledger records found.</td></tr>';
     $('ledgerFoot').innerHTML = '';
@@ -1205,24 +1206,39 @@ function renderLedger() {
     $('pRejectNote').hidden = true;
   }
 
-  const t = { sale: 0, disc: 0, inc: 0, trans: 0, pend: 0, count: 0 };
+  const hasPan = Boolean(bank?.panNo && PAN_RE.test(String(bank.panNo).trim().toUpperCase()));
+  const tdsPct = hasPan ? 10 : 20;
+  const tdsRate = tdsPct / 100;
+  const t = { sale: 0, disc: 0, inc: 0, netPayable: 0, trans: 0, count: 0 };
   for (const r of rows) {
     const inc = toNum(r.incentive), tr = toNum(r.transferAmt);
-    t.sale += toNum(r.saleValue); t.disc += toNum(r.discAmt); t.inc += inc;
+    t.sale += toNum(r.saleValue);
+    t.disc += toNum(r.discAmt);
+    t.inc += inc;
+    if (inc > 0) t.netPayable += Math.floor(inc * (1 - tdsRate));
     if (isPaid(r)) {
       t.trans += tr;
     } else if (inc > 0) {
-      t.pend += inc;
       t.count++;
     }
   }
+  const tdsAmt = Math.max(0, t.inc - t.netPayable);
+  t.pend = Math.max(0, t.netPayable - t.trans);
+
   $('kSale').textContent = formatINR(t.sale);
   $('kSaleNote').textContent = `${rows.length} month${rows.length === 1 ? '' : 's'}`;
   $('kDisc').textContent = formatINR(t.disc);
   $('kInc').textContent = formatINR(t.inc);
+  $('kIncNote').textContent = t.inc > 0
+    ? `TDS ${tdsPct}% (${formatINR(tdsAmt)}) · Net ${formatINR(t.netPayable)}`
+    : `Gross · ${tdsPct}% TDS (${hasPan ? 'PAN' : 'No PAN'})`;
   $('kTrans').textContent = formatINR(t.trans);
   $('kPend').textContent = formatINR(t.pend);
-  $('kPendNote').textContent = `${t.count} unpaid month${t.count === 1 ? '' : 's'}`;
+  $('kPendNote').textContent = t.pend === 0 && t.inc > 0
+    ? `All settled (after ${tdsPct}% TDS)`
+    : t.pend === 0
+      ? 'No pending amount'
+      : `After ${tdsPct}% TDS (${hasPan ? 'PAN on file' : 'No PAN'})`;
   $('rowCount').textContent = `(${rows.length} row${rows.length === 1 ? '' : 's'}${rows.length > MAX_RENDER_ROWS ? `, first ${MAX_RENDER_ROWS} shown` : ''})`;
 
   if (!rows.length) {
